@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SentinelOS Lite — Real-Time Linux Security &amp; FIM Monitor</title>
+  <link rel="stylesheet" href="/css/sentinel.css">
+</head>
+<body>
+  <!-- Login Overlay -->
+  <section id="login-view" class="login-shell">
+    <div class="login-card">
+      <div class="brand-lockup">
+        <div class="brand-badge">SL</div>
+        <div>
+          <h1 id="auth-title">SentinelOS Lite</h1>
+          <p id="auth-subtitle" class="muted">Linux Process Security &amp; File Integrity Monitor</p>
+        </div>
+      </div>
+      <form id="login-form" class="login-form">
+        <label for="login-username">Username</label>
+        <input id="login-username" type="text" autocomplete="username" value="admin" required>
+
+        <label for="login-password">Password</label>
+        <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter operator password" required>
+
+        <div id="setup-confirm-wrap" class="login-form hidden">
+          <label for="login-password-confirm">Confirm Password (min 10 characters)</label>
+          <input id="login-password-confirm" type="password" autocomplete="new-password" placeholder="Re-enter password">
+        </div>
+
+        <div id="login-totp-wrap" class="login-form hidden">
+          <label for="login-totp">2FA Code or Recovery Code</label>
+          <input id="login-totp" type="text" autocomplete="one-time-code" placeholder="6-digit TOTP or XXXX-XXXX">
+        </div>
+
+        <div id="login-error" class="alert-banner hidden" role="alert"></div>
+        <button type="submit" id="login-submit" class="btn btn-primary btn-full">Authenticate Session</button>
+      </form>
+      <p class="security-note">Loopback-only (127.0.0.1) · PBKDF2-SHA256 · CSRF &amp; CSP Enforced</p>
+    </div>
+  </section>
+
+  <!-- Main SOC Dashboard -->
+  <div id="app-view" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-badge small">SL</div>
+        <div>
+          <span class="topbar-title">SentinelOS Lite</span>
+          <span class="topbar-sub">C++20 /proc Core · Python Detection · .NET 10 Gateway</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span id="sse-status" class="status-pill status-connecting">CONNECTING</span>
+        <span id="overhead-pill" class="meta-pill">Collect: -- ms</span>
+        <span id="operator-pill" class="meta-pill">Operator: admin</span>
+        <button id="logout-btn" type="button" class="btn btn-ghost">Logout</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- KPI Cards -->
+      <section class="kpi-grid" aria-label="System Telemetry KPIs">
+        <div class="kpi-card">
+          <span class="kpi-label">Active Processes</span>
+          <strong id="kpi-procs" class="kpi-value">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Zombie Processes</span>
+          <strong id="kpi-zombies" class="kpi-value">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">FIM Watched Files</span>
+          <strong id="kpi-fim" class="kpi-value">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Open Security Alerts</span>
+          <strong id="kpi-alerts" class="kpi-value">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Host CPU Usage</span>
+          <strong id="kpi-cpu" class="kpi-value">0.0%</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Host RAM Usage</span>
+          <strong id="kpi-ram" class="kpi-value">0.0%</strong>
+        </div>
+      </section>
+
+      <!-- Real-Time Charts -->
+      <section class="chart-grid">
+        <div class="panel chart-panel">
+          <div class="panel-header">
+            <h2>Real-Time CPU % (60s Window)</h2>
+            <span id="cpu-chart-label" class="muted">0.0%</span>
+          </div>
+          <svg id="cpu-chart" class="sparkline" viewBox="0 0 600 120" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="panel chart-panel">
+          <div class="panel-header">
+            <h2>Real-Time Memory % (60s Window)</h2>
+            <span id="ram-chart-label" class="muted">0.0%</span>
+          </div>
+          <svg id="ram-chart" class="sparkline" viewBox="0 0 600 120" preserveAspectRatio="none"></svg>
+        </div>
+      </section>
+
+      <!-- Navigation Tabs -->
+      <nav class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="processes">Processes</button>
+        <button type="button" class="tab-btn" data-tab="zombies">Zombie Monitor</button>
+        <button type="button" class="tab-btn" data-tab="fim">File Integrity (FIM)</button>
+        <button type="button" class="tab-btn" data-tab="alerts">Security Alerts</button>
+        <button type="button" class="tab-btn" data-tab="lab">OS Lab &amp; Audit</button>
+      </nav>
+
+      <!-- Tab: Processes -->
+      <section id="tab-processes" class="tab-panel active">
+        <div class="panel">
+          <div class="toolbar">
+            <input id="proc-search" type="search" placeholder="Filter by PID, PPID, name, or cmdline...">
+            <select id="proc-state-filter" aria-label="Filter process state">
+              <option value="ALL">All States</option>
+              <option value="R">R (Running)</option>
+              <option value="S">S (Sleeping)</option>
+              <option value="D">D (Uninterruptible)</option>
+              <option value="Z">Z (Zombie)</option>
+              <option value="T">T (Stopped)</option>
+            </select>
+            <button id="proc-view-toggle" type="button" class="btn btn-secondary">View: Flat Table</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>PID</th>
+                  <th>PPID</th>
+                  <th>Name</th>
+                  <th>State</th>
+                  <th>CPU %</th>
+                  <th>RSS (MB)</th>
+                  <th>Threads</th>
+                  <th>Sched</th>
+                  <th>Cmdline</th>
+                </tr>
+              </thead>
+              <tbody id="proc-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab: Zombie Monitor -->
+      <section id="tab-zombies" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Live Zombie Process Detector (State == 'Z')</h2>
+            <span id="zombie-banner" class="badge badge-ok">No Zombies Active</span>
+          </div>
+          <p class="muted info-box">
+            A Linux zombie process occurs when a child terminates via <code>exit()</code> and remains in the kernel process table awaiting its parent to call <code>wait()</code>/<code>waitpid()</code>. Use the OS Lab tab to safely simulate and verify detection.
+          </p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Zombie PID</th>
+                  <th>Parent PID (PPID)</th>
+                  <th>UID</th>
+                  <th>Process Name</th>
+                  <th>Cmdline</th>
+                </tr>
+              </thead>
+              <tbody id="zombie-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab: FIM -->
+      <section id="tab-fim" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>SHA-256 File Integrity Monitoring (inotify + Periodic Hash)</h2>
+            <button id="fim-scan-btn" type="button" class="btn btn-secondary">Force Full Scan</button>
+          </div>
+          <form id="fim-add-form" class="toolbar">
+            <input id="fim-path-input" type="text" placeholder="/path/to/monitored_file.conf (no .. traversal, no /proc)" required>
+            <button type="submit" class="btn btn-primary">Add Watch &amp; Baseline</button>
+          </form>
+          <div id="fim-feedback" class="feedback-line"></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Path</th>
+                  <th>Status</th>
+                  <th>SHA-256 (Prefix)</th>
+                  <th>Size</th>
+                  <th>Mode</th>
+                  <th>UID/GID</th>
+                  <th>Updated</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="fim-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab: Alerts -->
+      <section id="tab-alerts" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Structured Security Alerts &amp; Forensic Exports</h2>
+            <div class="btn-group">
+              <button id="export-csv-btn" type="button" class="btn btn-secondary">Export CSV</button>
+              <button id="export-json-btn" type="button" class="btn btn-secondary">Export JSON</button>
+            </div>
+          </div>
+          <div class="toolbar">
+            <input id="alert-search" type="search" placeholder="Search rule, resource, or summary...">
+            <select id="alert-severity-filter" aria-label="Filter alert severity">
+              <option value="">All Severities</option>
+              <option value="CRITICAL">CRITICAL</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="LOW">LOW</option>
+            </select>
+            <select id="alert-status-filter" aria-label="Filter alert status">
+              <option value="">All Statuses</option>
+              <option value="OPEN">OPEN</option>
+              <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
+              <option value="RESOLVED">RESOLVED</option>
+            </select>
+            <button id="alerts-refresh-btn" type="button" class="btn btn-secondary">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Timestamp</th>
+                  <th>Rule</th>
+                  <th>Severity</th>
+                  <th>Resource</th>
+                  <th>Summary</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="alerts-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab: OS Lab & Audit -->
+      <section id="tab-lab" class="tab-panel">
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Controlled OS Lab &amp; Syscall Demonstrator</h2>
+            </div>
+            <div class="lab-buttons">
+              <button type="button" class="btn btn-primary lab-btn" data-scenario="all">Run All 6 Lab Tests</button>
+              <button type="button" class="btn btn-secondary lab-btn" data-scenario="harmless_process">1. Harmless Process</button>
+              <button type="button" class="btn btn-secondary lab-btn" data-scenario="parent_child">2. Parent-Child PPID</button>
+              <button type="button" class="btn btn-secondary lab-btn" data-scenario="fim_modify">3. FIM Modify</button>
+              <button type="button" class="btn btn-secondary lab-btn" data-scenario="fim_delete">4. FIM Delete</button>
+              <button type="button" class="btn btn-secondary lab-btn" data-scenario="controlled_zombie">5. Controlled Zombie</button>
+              <button type="button" class="btn btn-secondary lab-btn" data-scenario="export_reports">6. Export Verify</button>
+              <button id="syscall-demo-btn" type="button" class="btn btn-secondary">Run C++ Syscall Demo</button>
+            </div>
+            <pre id="lab-output" class="code-output">Select a controlled lab scenario or run the native Linux syscall demo.</pre>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Tamper-Evident Audit Log (SHA-256 Chain)</h2>
+              <div class="btn-group">
+                <button id="audit-verify-btn" type="button" class="btn btn-primary">Verify Hash Chain</button>
+                <button id="audit-refresh-btn" type="button" class="btn btn-secondary">Refresh</button>
+              </div>
+            </div>
+            <div id="audit-verify-banner" class="feedback-line">Hash chain not verified yet in this view.</div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Timestamp</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Resource</th>
+                    <th>Outcome</th>
+                    <th>Hash</th>
+                  </tr>
+                </thead>
+                <tbody id="audit-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Detail Modal -->
+  <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">Details</h3>
+        <button id="modal-close-btn" type="button" class="btn btn-ghost">Close</button>
+      </div>
+      <pre id="modal-body" class="code-output"></pre>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>

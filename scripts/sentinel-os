@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP_ROOT="${SENTINEL_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
+
+PORT="${SENTINEL_PORT:-8080}"
+DATA_DIR="${SENTINEL_DATA_DIR:-$HOME/.local/share/sentinel-os-lite}"
+WEB_MODE=0
+RESET_PW=0
+
+usage() {
+  cat <<'EOF'
+SentinelOS Lite — Independent Linux Process Security & File Integrity Monitor
+
+Usage:
+  sentinel-os [--data-dir DIR]                  Launch standalone PyQt6 Desktop App (default, 0 open TCP ports)
+  sentinel-os --reset-password [--data-dir DIR] Disable login security / clear saved credentials so next launch opens directly into the Dashboard
+  sentinel-os --web-mode [--port PORT] [--data-dir DIR]   Launch optional loopback web server (127.0.0.1)
+  sentinel-os --cli <subcommand...>             Run headless CLI (status, ps, zombies, fim, alerts, export, audit-verify, syscall-demo, lab)
+  sentinel-os --help                            Show this help message
+EOF
+}
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  usage
+  exit 0
+fi
+
+# Resolve component paths across dev workspace, /opt package, and AppDir
+if [[ -d "$APP_ROOT/src/python" ]]; then
+  PY_PATH="$APP_ROOT/src/python"
+elif [[ -d "$APP_ROOT/python" ]]; then
+  PY_PATH="$APP_ROOT/python"
+elif [[ -d "$APP_ROOT/usr/share/sentinel-os-lite/python" ]]; then
+  PY_PATH="$APP_ROOT/usr/share/sentinel-os-lite/python"
+else
+  echo "[SentinelOS] Error: Cannot locate python engine directory under $APP_ROOT" >&2
+  exit 1
+fi
+
+if [[ -f "$APP_ROOT/build/cpp/libsentinel_core.so" ]]; then
+  CORE_LIB="$APP_ROOT/build/cpp/libsentinel_core.so"
+elif [[ -f "$APP_ROOT/lib/libsentinel_core.so" ]]; then
+  CORE_LIB="$APP_ROOT/lib/libsentinel_core.so"
+elif [[ -f "$APP_ROOT/usr/lib/libsentinel_core.so" ]]; then
+  CORE_LIB="$APP_ROOT/usr/lib/libsentinel_core.so"
+else
+  echo "[SentinelOS] Error: Cannot locate libsentinel_core.so under $APP_ROOT" >&2
+  exit 1
+fi
+
+export PYTHONPATH="$PY_PATH${PYTHONPATH:+:$PYTHONPATH}"
+export SENTINEL_CORE_LIB="$CORE_LIB"
+
+if [[ "${1:-}" == "--cli" ]]; then
+  shift
+  export SENTINEL_DATA_DIR="$DATA_DIR"
+  exec python3 -m sentinel_engine.cli "$@"
+fi
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --web-mode)
+      WEB_MODE=1
+      shift
+      ;;
+    --reset-password)
+      RESET_PW=1
+      shift
+      ;;
+    --port)
+      PORT="$2"
+      shift 2
+      ;;
+    --data-dir)
+      DATA_DIR="$2"
+      shift 2
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage
+      exit 1
+      ;;
+  esac
+done
+
+mkdir -p "$DATA_DIR"
+chmod 700 "$DATA_DIR"
+
+if [[ "$RESET_PW" -eq 1 ]]; then
+  rm -f "$DATA_DIR/auth.json"
+  echo "[SentinelOS] Login security cleared in $DATA_DIR. Next launch will open directly into the Dashboard."
+  exit 0
+fi
+export SENTINEL_DATA_DIR="$DATA_DIR"
+export SENTINEL_PORT="$PORT"
+
+# Locate C# Engine binary (prefer packaged paths first, then dev build before publish cache)
+SERVER_BIN=""
+for candidate in \
+  "$APP_ROOT/server/SentinelOS.Server" \
+  "$APP_ROOT/usr/share/sentinel-os-lite/server/SentinelOS.Server" \
+  "$APP_ROOT/src/csharp/SentinelOS.Server/bin/Release/net10.0/SentinelOS.Server" \
+  "$APP_ROOT/build/publish/server/SentinelOS.Server"
+do
+  if [[ -x "$candidate" ]]; then
+    SERVER_BIN="$candidate"
+    break
+  fi
+done
+
+if [[ -z "$SERVER_BIN" ]]; then
+  echo "[SentinelOS] Error: Cannot locate compiled SentinelOS.Server binary under $APP_ROOT" >&2
+  exit 1
+fi
+
+IPC_PID=""
+ENGINE_PID=""
+cleanup() {
+  if [[ -n "$ENGINE_PID" ]] && kill -0 "$ENGINE_PID" 2>/dev/null; then
+    kill -TERM "$ENGINE_PID" 2>/dev/null || true
+    wait "$ENGINE_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$IPC_PID" ]] && kill -0 "$IPC_PID" 2>/dev/null; then
+    kill -TERM "$IPC_PID" 2>/dev/null || true
+    wait "$IPC_PID" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT INT TERM
+
+python3 -m sentinel_engine.ipc_server --data-dir "$DATA_DIR" &
+IPC_PID=$!
+
+IPC_SOCK="$DATA_DIR/sentinel_ipc.sock"
+for _ in $(seq 1 60); do
+  if [[ -S "$IPC_SOCK" ]]; then
+    break
+  fi
+  sleep 0.1
+done
+
+if [[ ! -S "$IPC_SOCK" ]]; then
+  echo "[SentinelOS] Error: Python IPC socket did not appear at $IPC_SOCK" >&2
+  exit 1
+fi
+
+if [[ "$WEB_MODE" -eq 1 ]]; then
+  echo "[SentinelOS] Starting optional loopback Web SOC Dashboard at http://127.0.0.1:$PORT"
+  # Run in the background and wait, so SIGTERM/SIGINT reach the trap and stop the server too.
+  "$SERVER_BIN" --web-mode --port "$PORT" --data-dir "$DATA_DIR" &
+  ENGINE_PID=$!
+  wait "$ENGINE_PID"
+  exit $?
+fi
+
+"$SERVER_BIN" --desktop-mode --data-dir "$DATA_DIR" &
+ENGINE_PID=$!
+
+DESKTOP_SOCK="$DATA_DIR/sentinel_desktop.sock"
+for _ in $(seq 1 80); do
+  if [[ -S "$DESKTOP_SOCK" ]]; then
+    break
+  fi
+  sleep 0.1
+done
+
+if [[ ! -S "$DESKTOP_SOCK" ]]; then
+  echo "[SentinelOS] Error: Desktop engine socket did not appear at $DESKTOP_SOCK" >&2
+  exit 1
+fi
+
+python3 -m sentinel_engine.desktop_app --data-dir "$DATA_DIR"

@@ -1,0 +1,74 @@
+# Build output and packages (rebuild with ./packaging/build_all.sh)
+/build/
+/dist/
+bin/
+obj/
+*.o
+*.so
+*.so.*
+*.deb
+*.rpm
+*.AppImage
+*.run
+*.sig
+CMakeFiles/
+CMakeCache.txt
+CMakeUserPresets.json
+compile_commands.json
+
+# Signing keys and secrets
+# build/gpg/ holds the PRIVATE release signing key; it must never be committed.
+gpg/
+private-keys-v1.d/
+openpgp-revocs.d/
+*.key
+*.pem
+*.p12
+*.pfx
+*.gpg
+*.kbx
+*.asc
+.env
+.env.*
+!.env.example
+secrets/
+client_secret*.json
+credentials*.json
+
+# SentinelOS runtime data (credentials, forensic database, hardware serials)
+auth.json
+auth.json.*.tmp
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sock
+hardware_cache.json
+hardware_deep_cache.json
+lab_sandbox/
+sentinel_alerts*.csv
+sentinel_alerts*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+
+# .NET
+*.user
+.vs/
+TestResults/
+
+# Editors, OS and local tooling
+.vscode/
+.idea/
+.github/modernize/
+.claude/
+*.swp
+*~
+.DS_Store
+*.log
+.~lock.*

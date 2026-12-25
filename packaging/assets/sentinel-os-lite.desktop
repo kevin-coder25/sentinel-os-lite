@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SentinelOS Lite
+GenericName=Linux Security & Process Monitor
+Comment=Standalone real-time Linux process security, zombie detector, and SHA-256 file integrity monitor
+Exec=sentinel-os
+Icon=sentinel-os-lite
+Terminal=false
+Categories=System;Security;Monitor;
+Keywords=security;process;fim;integrity;owasp;linux;
+StartupNotify=true

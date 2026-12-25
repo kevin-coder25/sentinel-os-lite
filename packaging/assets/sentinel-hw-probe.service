@@ -1,0 +1,29 @@
+[Unit]
+Description=SentinelOS Lite Read-Only Hardware & SMART Cache Probe
+ConditionPathExists=/opt/sentinel-os-lite/python/sentinel_engine/priv_hw_probe.py
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/sentinel-os-lite/python/sentinel_engine/priv_hw_probe.py --output /var/lib/sentinel-os-lite/hardware_cache.json
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/sentinel-os-lite
+CapabilityBoundingSet=CAP_SYS_RAWIO CAP_SYS_ADMIN CAP_DAC_OVERRIDE
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0022
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

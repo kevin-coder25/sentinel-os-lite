@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic Refresh of SentinelOS Lite Hardware & SMART Cache
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
