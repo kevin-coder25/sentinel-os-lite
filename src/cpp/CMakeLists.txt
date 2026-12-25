@@ -4,6 +4,8 @@ project(sentinel_core VERSION 1.5.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# Use $ORIGIN so binaries never embed the absolute path of the build machine
+set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
 
 find_package(OpenSSL REQUIRED)
 find_package(Threads REQUIRED)

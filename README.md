@@ -54,7 +54,24 @@ flowchart TD
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details.
 
-## Getting started
+## Download
+
+Get the installers from the [latest release](https://github.com/kevin-coder25/sentinel-os-lite/releases/latest). They are built for **Fedora 45 (x86_64)** and need glibc 2.44 and OpenSSL 4, so on other distributions build from source instead.
+
+```bash
+# RPM (recommended)
+sudo dnf install ./sentinel-os-lite-1.5.1-1.x86_64.rpm
+sentinel-os
+
+# Or run without installing
+sudo dnf install python3-pyqt6 squashfs-tools
+chmod +x SentinelOS-Lite-x86_64.AppImage
+./SentinelOS-Lite-x86_64.AppImage
+```
+
+To check your download, put all the release files in one folder and run `bash verify_release.sh`. The signing key fingerprint is `8D19 0973 B250 146B 35F5 A9A4 9C77 54EE 309A AB57`.
+
+## Build from source
 
 Developed and tested on Fedora 45. Other distributions should work with equivalent packages, but have not been tested.
 
@@ -98,7 +115,7 @@ sudo dnf install rpm-build dpkg squashfs-tools desktop-file-utils gnupg2
 ./dist/verify_release.sh
 ```
 
-This writes signed `.deb`, `.rpm`, `.AppImage` and `.run` packages to `dist/`. The first run creates a signing key in `build/gpg/`. That key is private and has no passphrase: back it up somewhere safe and never commit it. The .NET runtime is bundled from the machine you build on, so build on the distribution you are targeting.
+This writes signed `.deb`, `.rpm`, `.AppImage` and `.run` packages to `dist/`. The first run creates a signing key in `build/gpg/`. That key is private and has no passphrase: back it up somewhere safe and never commit it. The .NET runtime is bundled from the machine you build on, so build on the distribution you are targeting. In particular, a `.deb` built on Fedora will not run on Debian or Ubuntu.
 
 ## Tests
 

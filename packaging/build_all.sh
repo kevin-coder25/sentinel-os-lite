@@ -24,6 +24,7 @@ CSPROJ="$ROOT/src/csharp/SentinelOS.Server/SentinelOS.Server.csproj"
 NUGET_CONFIG="$ROOT/src/csharp/NuGet.Config"
 dotnet build "$CSPROJ" -c Release --configfile "$NUGET_CONFIG"
 dotnet publish "$CSPROJ" -c Release -r "$RID" --self-contained true \
+  -p:DebugType=none -p:DebugSymbols=false \
   --configfile "$NUGET_CONFIG" -o "$ROOT/build/publish/server"
 )
 
