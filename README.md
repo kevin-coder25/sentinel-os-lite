@@ -161,6 +161,10 @@ Read [SECURITY.md](SECURITY.md) for known limits and how to report a problem, an
 
 [Architecture](docs/ARCHITECTURE.md) · [Design system](docs/DESIGN_SYSTEM_CLAY.md) · [Software bill of materials](docs/SBOM.md) · [Project report (.docx)](docs/SentinelOS_Lite_Project_Report.docx) · [Development log](PROJECT_LOGS.md)
 
+## Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 [MIT](LICENSE). PyQt6 is installed separately and has its own license (GPL v3 or commercial).
