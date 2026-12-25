@@ -118,8 +118,30 @@ class TestPythonEngine(unittest.TestCase):
         self.assertTrue(res["passed"], f"Lab scenarios failed: {res}")
         self.assertEqual(res["passed_count"], 6)
 
+    def test_native_bridge_concurrent_close_destroys_once(self) -> None:
+        bridge = NativeSentinelBridge()
+        real_lib = bridge._lib
+        destroyed: list[int] = []
+
+        class SlowLib:
+            @staticmethod
+            def sentinel_destroy(handle: int) -> None:
+                destroyed.append(handle)
+                time.sleep(0.1)
+
+        handle = bridge._handle
+        bridge._lib = SlowLib()
+        threads = [threading.Thread(target=bridge.close) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        real_lib.sentinel_destroy(handle)
+        self.assertEqual(destroyed, [handle])
+
     def test_unix_socket_ipc_server(self) -> None:
         ipc_tmp = tempfile.TemporaryDirectory(prefix="sentinel_ipc_test_")
+        server = None
         try:
             ipc_cfg = load_config(ipc_tmp.name)
             server = SentinelIpcServer(ipc_cfg)
@@ -127,7 +149,8 @@ class TestPythonEngine(unittest.TestCase):
             t.start()
 
             deadline = time.monotonic() + 5.0
-            while not ipc_cfg.ipc_socket_path.exists() and time.monotonic() < deadline:
+            # _sock is set once the socket is bound, chmod-ed and listening
+            while server._sock is None and time.monotonic() < deadline:
                 time.sleep(0.05)
             self.assertTrue(ipc_cfg.ipc_socket_path.exists())
             mode = ipc_cfg.ipc_socket_path.stat().st_mode & 0o777
@@ -141,9 +164,11 @@ class TestPythonEngine(unittest.TestCase):
                 self.assertTrue(resp["ok"])
                 self.assertEqual(resp["result"]["status"], "pong")
 
-            server.shutdown()
-            t.join(timeout=2.0)
         finally:
+            # Always stop the server, so a failed check cannot leave it running
+            if server is not None:
+                server.shutdown()
+                t.join(timeout=2.0)
             ipc_tmp.cleanup()
 
 

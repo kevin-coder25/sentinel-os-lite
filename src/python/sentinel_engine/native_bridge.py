@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,8 @@ def _find_native_library() -> str:
 
 class NativeSentinelBridge:
     def __init__(self, lib_path: str | None = None) -> None:
+        self._handle: int | None = None
+        self._close_lock = threading.RLock()
         resolved = lib_path or _find_native_library()
         self._lib = ctypes.CDLL(resolved)
 
@@ -72,9 +75,11 @@ class NativeSentinelBridge:
             raise RuntimeError("sentinel_create() returned NULL")
 
     def close(self) -> None:
-        if getattr(self, "_handle", None):
-            self._lib.sentinel_destroy(self._handle)
-            self._handle = None
+        # Take the handle under a lock: destroying it twice from two threads is a double free.
+        with self._close_lock:
+            handle, self._handle = self._handle, None
+        if handle:
+            self._lib.sentinel_destroy(handle)
 
     def __del__(self) -> None:
         try:
