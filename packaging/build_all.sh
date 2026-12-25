@@ -39,13 +39,21 @@ rm -f "$ROOT/dist"/sentinel-os-lite_*.deb \
       "$ROOT/dist"/SHA256SUMS.asc \
       "$ROOT/dist"/SENTINELOS-RELEASE-KEY.asc \
       "$ROOT/dist"/verify_release.sh
-bash "$ROOT/packaging/build_deb.sh"
+# A .deb must be built against Debian/Ubuntu libraries; elsewhere use a container.
+if dpkg-query -W libc6 >/dev/null 2>&1; then
+  bash "$ROOT/packaging/build_deb.sh"
+elif command -v podman >/dev/null 2>&1 || command -v docker >/dev/null 2>&1; then
+  bash "$ROOT/packaging/build_deb_container.sh"
+else
+  echo "[DEB] Skipped: needs Debian/Ubuntu, or podman/docker"
+fi
 bash "$ROOT/packaging/build_rpm.sh"
 bash "$ROOT/packaging/build_appimage.sh"
 
 echo "[5/6] Generating SHA256SUMS..."
 (
   cd "$ROOT/dist"
+  shopt -s nullglob
   sha256sum *.deb *.rpm *.AppImage *.run 2>/dev/null > SHA256SUMS
 )
 cat "$ROOT/dist/SHA256SUMS"

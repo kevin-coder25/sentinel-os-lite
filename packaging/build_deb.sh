@@ -68,6 +68,19 @@ chmod 644 "$STAGE/etc/sentinel-os-lite/config.json"
 
 INSTALLED_KB=$(du -sk "$STAGE" | awk '{print $1}')
 
+# Derive library dependencies from the binaries; needs a Debian/Ubuntu host (see build_deb_container.sh).
+LIB_DEPS="libc6, libssl3"
+if command -v dpkg-shlibdeps >/dev/null 2>&1 && dpkg-query -W libc6 >/dev/null 2>&1; then
+  SHLIB_DIR="$(mktemp -d)"
+  mkdir "$SHLIB_DIR/debian"
+  printf 'Source: %s\n\nPackage: %s\nArchitecture: %s\n' "$PKG_NAME" "$PKG_NAME" "$ARCH" > "$SHLIB_DIR/debian/control"
+  mapfile -t ELF_FILES < <(find "$STAGE/opt" -type f \( -name '*.so' -o -name '*.so.*' -o -name sentinel-core-cli -o -name SentinelOS.Server \) ! -name libcoreclrtraceptprovider.so)
+  LIB_DEPS="$(cd "$SHLIB_DIR" && dpkg-shlibdeps -O --ignore-missing-info \
+    -l"$STAGE/opt/sentinel-os-lite/lib" -l"$STAGE/opt/sentinel-os-lite/server" "${ELF_FILES[@]}" | sed -n 's/^shlibs:Depends=//p')"
+  rm -rf "$SHLIB_DIR"
+  [[ -n "$LIB_DEPS" ]] || { echo "[DEB] Could not determine library dependencies" >&2; exit 1; }
+fi
+
 cat > "$STAGE/DEBIAN/control" <<EOF
 Package: ${PKG_NAME}
 Version: ${VERSION}
@@ -75,7 +88,8 @@ Section: admin
 Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_KB}
-Depends: python3 (>= 3.10), python3-pyqt6, libssl3 | libssl1.1 | libssl4, libc6
+Depends: python3 (>= 3.10), python3-pyqt6, ${LIB_DEPS}, libicu74 | libicu76 | libicu78 | libicu72
+Recommends: pkexec
 Maintainer: SentinelOS Team <security@sentinel-os.local>
 Description: Real-Time Linux Process Security & File Integrity Monitor
  SentinelOS Lite combines a C++20 /proc and inotify native core, a Python 3
