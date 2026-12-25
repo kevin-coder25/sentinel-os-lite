@@ -95,7 +95,9 @@ class HardwareProbeTests(unittest.TestCase):
                 self.assertIsInstance(d["partitions"], list)
 
             gpus = probe.collect_gpus()
-            self.assertGreaterEqual(len(gpus), 1)
+            # Virtual machines, containers and CI runners may have no GPU at all.
+            if any(Path("/sys/class/drm").glob("card[0-9]/device")):
+                self.assertGreaterEqual(len(gpus), 1)
             for g in gpus:
                 self.assertIn(g["kind"], {"Integrated", "Dedicated"})
                 self.assertIn("utilization_percent", g)
@@ -240,7 +242,9 @@ class HardwareProbeTests(unittest.TestCase):
             cats[p["pid"]] = (c, disp)
         self.assertEqual(cats[2][0], "system")
         self.assertEqual(cats[900][0], "system")
-        self.assertEqual(cats[956], ("applications", "Files"))
+        # Nautilus is only recognised as "Files" where its desktop entry is installed.
+        if Path("/usr/share/applications/org.gnome.Nautilus.desktop").is_file():
+            self.assertEqual(cats[956], ("applications", "Files"))
         self.assertEqual(cats[1023], ("applications", "SentinelOS Lite"))
         self.assertEqual(cats[1024][0], "system")
 

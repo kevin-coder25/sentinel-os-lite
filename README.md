@@ -6,6 +6,7 @@
 
 **A Linux desktop app that watches processes and file integrity in real time.**
 
+[![Tests](https://github.com/kevin-coder25/sentinel-os-lite/actions/workflows/tests.yml/badge.svg)](https://github.com/kevin-coder25/sentinel-os-lite/actions/workflows/tests.yml)
 ![Version](https://img.shields.io/badge/version-1.5.1-38BDF8)
 ![Platform](https://img.shields.io/badge/platform-Linux%20x86__64-34D399)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C)
